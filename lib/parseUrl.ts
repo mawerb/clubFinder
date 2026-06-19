@@ -1,12 +1,19 @@
 /**
- * Validate a pasted CampusLink URL and return its host.
+ * Validate a pasted CampusLink/Engage URL and return its API base.
  *
- * Accepts hosts that look like a CampusLink/CampusGroups instance:
- *   campuslink.<school>.edu, <school>.campuslabs.com,
- *   <school>.campusgroups.com, getinvolved.<school>.edu, etc.
+ * Some schools sit at the host root (e.g. `https://campuslink.uc.edu/...`)
+ * while CampusLabs / Engage instances live under a path prefix
+ * (e.g. `https://csulb.campuslabs.com/engage/organizations`).
+ *
+ * Returns:
+ *  - `schoolKey`: stable identifier for caching + display
+ *      → `campuslink.uc.edu` or `csulb.campuslabs.com/engage`
+ *  - `baseUrl`: full origin + prefix, no trailing slash
+ *      → API calls go to `${baseUrl}/api/discovery/...`
+ *      → profile URLs are `https://${schoolKey}/organization/<key>`
  */
 export function parseSchoolHost(input: string): {
-  host: string;
+  schoolKey: string;
   baseUrl: string;
 } {
   const trimmed = input.trim();
@@ -37,9 +44,35 @@ export function parseSchoolHost(input: string): {
 
   if (!looksLikeCampusLink) {
     throw new Error(
-      `Host "${host}" doesn't look like a CampusLink site. Expected something like campuslink.<school>.edu.`
+      `Host "${host}" doesn't look like a CampusLink/Engage site. ` +
+        `Expected something like campuslink.<school>.edu or <school>.campuslabs.com.`
     );
   }
 
-  return { host, baseUrl: `${url.protocol}//${host}` };
+  const prefix = extractPathPrefix(url);
+  const schoolKey = prefix ? `${host}${prefix}` : host;
+  const baseUrl = `${url.protocol}//${schoolKey}`;
+  return { schoolKey, baseUrl };
+}
+
+const KNOWN_PAGES = new Set([
+  "organizations",
+  "organization",
+  "events",
+  "event",
+  "documents",
+  "forms",
+  "actions",
+  "service",
+]);
+
+function extractPathPrefix(url: URL): string {
+  let segments = url.pathname.split("/").filter(Boolean);
+  // If the user pasted a raw API URL, drop everything from `api` onward.
+  const apiIdx = segments.indexOf("api");
+  if (apiIdx >= 0) segments = segments.slice(0, apiIdx);
+  // Trim trailing known directory pages (e.g. /organizations, /event/123).
+  const pageIdx = segments.findIndex((s) => KNOWN_PAGES.has(s.toLowerCase()));
+  const prefixSegs = pageIdx >= 0 ? segments.slice(0, pageIdx) : segments;
+  return prefixSegs.length ? `/${prefixSegs.join("/")}` : "";
 }

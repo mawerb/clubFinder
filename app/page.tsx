@@ -18,8 +18,12 @@ import {
   type SortKey,
 } from "@/lib/filters";
 import {
+  buildCombinedHtml,
   buildCombinedMarkdown,
+  buildCombinedTsv,
+  buildHtmlTable,
   buildMarkdownTable,
+  buildTsvTable,
   DEFAULT_COLUMNS,
   type ColumnOptions,
 } from "@/lib/markdown";
@@ -101,25 +105,35 @@ export default function Page() {
     return sortOrgs(filtered, sort);
   }, [activeResult, selectedTypes, filter, sort]);
 
-  const markdown = useMemo(() => {
+  const exports = useMemo(() => {
     const combineList = activeResult
       ? Object.values(history)
           .filter((h) => combineHosts.has(h.schoolHost))
           .sort((a, b) => a.schoolHost.localeCompare(b.schoolHost))
+          .map((r) => ({
+            host: r.schoolHost,
+            orgs: sortOrgs(applyFilters(r.orgs, selectedTypes, filter), sort),
+          }))
       : [];
 
     if (combineList.length > 1) {
-      return buildCombinedMarkdown(
-        combineList.map((r) => ({
-          host: r.schoolHost,
-          orgs: sortOrgs(applyFilters(r.orgs, selectedTypes, filter), sort),
-        })),
-        columns
-      );
+      return {
+        markdown: buildCombinedMarkdown(combineList, columns),
+        html: buildCombinedHtml(combineList, columns),
+        tsv: buildCombinedTsv(combineList, columns),
+      };
     }
 
-    if (!activeResult) return "";
-    return buildMarkdownTable(filteredOrgs, activeResult.schoolHost, columns);
+    if (!activeResult) return { markdown: "", html: "", tsv: "" };
+    return {
+      markdown: buildMarkdownTable(
+        filteredOrgs,
+        activeResult.schoolHost,
+        columns
+      ),
+      html: buildHtmlTable(filteredOrgs, activeResult.schoolHost, columns),
+      tsv: buildTsvTable(filteredOrgs, activeResult.schoolHost, columns),
+    };
   }, [
     activeResult,
     history,
@@ -260,13 +274,18 @@ export default function Page() {
                   </div>
                 )}
 
+                <MarkdownOutput
+                  markdown={exports.markdown}
+                  html={exports.html}
+                  tsv={exports.tsv}
+                  rowCount={totalRows}
+                />
+
                 <ResultsTable
                   orgs={filteredOrgs}
                   host={activeResult.schoolHost}
                   columns={columns}
                 />
-
-                <MarkdownOutput markdown={markdown} rowCount={totalRows} />
               </>
             ) : (
               <div className="rounded-md border border-dashed border-[var(--color-border)] bg-[var(--color-bg-elev)] p-10 text-center text-sm text-[var(--color-text-dim)]">

@@ -13,7 +13,7 @@ function sseChunk(event: SseEvent): string {
 export async function GET(req: NextRequest) {
   const url = req.nextUrl.searchParams.get("url") ?? "";
 
-  let parsed: { host: string; baseUrl: string };
+  let parsed: { schoolKey: string; baseUrl: string };
   try {
     parsed = parseSchoolHost(url);
   } catch (err) {
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
       try {
         await scrapeSchool({
           baseUrl: parsed.baseUrl,
-          schoolHost: parsed.host,
+          schoolHost: parsed.schoolKey,
           signal: ac.signal,
           onEvent: send,
         });
